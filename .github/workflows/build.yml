@@ -1,0 +1,61 @@
+name: Build VERZU YouTube APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verzu-youtube-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout VERZU project
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+
+      - name: Fetch pinned ByeByeDPI source and native submodules
+        env:
+          UPSTREAM_COMMIT: 0815998d9ed00b9a4e44fde3642a7110b166d8fe
+        run: |
+          git clone https://github.com/romanvht/ByeByeDPI.git upstream
+          git -C upstream checkout "$UPSTREAM_COMMIT"
+          git -C upstream submodule update --init --recursive
+
+      - name: Apply VERZU YouTube-only patches
+        run: python3 scripts/patch_upstream.py upstream
+
+      - name: Build release APKs
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Upload APK files
+        uses: actions/upload-artifact@v4
+        with:
+          name: VERZU-YouTube-APK
+          path: upstream/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
