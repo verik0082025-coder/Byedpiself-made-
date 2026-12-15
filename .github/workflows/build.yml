@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verzu-youtube-build
+  group: verzu-youtube-final
   cancel-in-progress: true
 
 jobs:
