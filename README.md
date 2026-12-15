@@ -18,7 +18,7 @@ Android-приложение для улучшения доступа к YouTube
 3. Нажми **Run workflow** или дождись автоматической сборки после push.
 4. Открой завершённый запуск и скачай artifact **VERZU-YouTube-APK**.
 
-В artifact будут APK для архитектур Android, включая universal APK.
+В artifact будет подписанный тестовый APK для установки на Android (включая universal APK).
 
 ## Технологии и лицензия
 
