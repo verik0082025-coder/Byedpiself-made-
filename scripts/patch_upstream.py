@@ -188,6 +188,33 @@ if not match or len(pattern.findall(main_source)) != 1:
 main_source = pattern.sub(replacement, main_source, count=1)
 main_file.write_text(main_source, encoding="utf-8")
 
+# Always use Android's per-app VPN allowlist; never allow a whole-device proxy mode.
+replace_once(
+    main_activity,
+    """    private fun startConnection() {
+        when (getPreferences().mode()) {
+            Mode.VPN -> {
+                val intentPrepare = VpnService.prepare(this)
+                if (intentPrepare != null) {
+                    vpnRegister.launch(intentPrepare)
+                } else {
+                    ServiceManager.start(this, Mode.VPN)
+                }
+            }
+
+            Mode.Proxy -> ServiceManager.start(this, Mode.Proxy)
+        }
+    }""",
+    """    private fun startConnection() {
+        val intentPrepare = VpnService.prepare(this)
+        if (intentPrepare != null) {
+            vpnRegister.launch(intentPrepare)
+        } else {
+            ServiceManager.start(this, Mode.VPN)
+        }
+    }""",
+)
+
 print("VERZU patches applied:")
 print("- YouTube package allowlist only")
 print("- fail-closed behavior if YouTube is missing")
