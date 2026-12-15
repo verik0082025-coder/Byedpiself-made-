@@ -51,7 +51,7 @@ replace_once(
     '                appListType = preferences.getStringNotNull("applist_type", "disable"),\n'
     '                apps = preferences.getSelectedApps(),',
     '                appListType = "whitelist",\n'
-    '                apps = listOf("com.google.android.youtube"),',
+    '                apps = listOf("com.google.android.youtube", "com.android.youtube.premium"),',
 )
 
 # Fail closed: never let an absent YouTube package turn an empty allowlist into a full-device VPN.
@@ -67,11 +67,18 @@ replace_once(
     '                }\n'
     '            }',
     '            "whitelist" -> {\n'
-    '                try {\n'
-    '                    builder.addAllowedApplication("com.google.android.youtube")\n'
-    '                } catch (e: Exception) {\n'
+    '                var allowedCount = 0\n'
+    '                for (packageName in configuration.apps) {\n'
+    '                    try {\n'
+    '                        builder.addAllowedApplication(packageName)\n'
+    '                        allowedCount++\n'
+    '                    } catch (e: Exception) {\n'
+    '                        Log.w(TAG, "YouTube package $packageName is not installed", e)\n'
+    '                    }\n'
+    '                }\n'
+    '                if (allowedCount == 0) {\n'
     '                    throw IllegalStateException(\n'
-    '                        "YouTube is not installed; refusing to route all apps through the VPN", e\n'
+    '                        "No supported YouTube package is installed; refusing to route all apps through the VPN"\n'
     '                    )\n'
     '                }\n'
     '            }',
