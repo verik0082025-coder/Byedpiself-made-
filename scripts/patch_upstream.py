@@ -229,3 +229,158 @@ print("- YouTube-only strategy test set")
 print("- automatic best-strategy save")
 print("- automatic scan on first connect / network-type change")
 print("- VERZU branding and package ID")
+
+
+# VERZU WINTER UI PATCH
+# Keep visual changes in this script because CI checks out a clean pinned upstream tree.
+def write_resource(relative_path: str, content: str) -> None:
+    target = ROOT / relative_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+
+def replace_layout_once(relative_path: str, old: str, new: str) -> None:
+    target = ROOT / relative_path
+    source = target.read_text(encoding="utf-8")
+    if source.count(old) != 1:
+        raise SystemExit(f"Expected one UI patch point in {relative_path}")
+    target.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+# Two different winter palettes: a clear icy-blue home screen and a softer
+# blue-violet settings surface. Layered translucent glows create depth without
+# turning the interface into a cartoon.
+write_resource(
+    "app/src/main/res/drawable/verzu_winter_main.xml",
+    """<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="135" android:startColor="#EAF4FF"
+                android:centerColor="#C7DDF8" android:endColor="#E8E8FF"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item android:gravity="top|end" android:width="260dp" android:height="260dp"
+        android:right="-72dp" android:top="-72dp">
+        <shape android:shape="oval"><solid android:color="#66FFFFFF" /></shape>
+    </item>
+    <item android:gravity="bottom|start" android:width="230dp" android:height="230dp"
+        android:left="-82dp" android:bottom="-88dp">
+        <shape android:shape="oval"><solid android:color="#55A9C9F5" /></shape>
+    </item>
+    <item android:gravity="center|end" android:width="110dp" android:height="110dp"
+        android:right="18dp">
+        <shape android:shape="oval"><solid android:color="#33FFFFFF" /></shape>
+    </item>
+</layer-list>"""
+)
+write_resource(
+    "app/src/main/res/drawable/verzu_winter_settings.xml",
+    """<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="45" android:startColor="#DCEBFF"
+                android:centerColor="#D7DDF8" android:endColor="#F0E9FF"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item android:gravity="top|start" android:width="210dp" android:height="210dp"
+        android:left="-76dp" android:top="-78dp">
+        <shape android:shape="oval"><solid android:color="#66FFFFFF" /></shape>
+    </item>
+    <item android:gravity="bottom|end" android:width="280dp" android:height="280dp"
+        android:right="-110dp" android:bottom="-120dp">
+        <shape android:shape="oval"><solid android:color="#44A8B9EF" /></shape>
+    </item>
+</layer-list>"""
+)
+
+replace_layout_once(
+    "app/src/main/res/layout/activity_main.xml",
+    '    android:orientation="vertical"\n    tools:context=".activities.MainActivity">',
+    '    android:orientation="vertical"\n    android:background="@drawable/verzu_winter_main"\n    tools:context=".activities.MainActivity">'
+)
+replace_layout_once(
+    "app/src/main/res/layout/activity_settings.xml",
+    '    android:orientation="vertical">',
+    '    android:orientation="vertical"\n    android:background="@drawable/verzu_winter_settings">'
+)
+replace_layout_once(
+    "app/src/main/res/layout/activity_settings.xml",
+    '        android:layout_weight="1" />',
+    '        android:layout_weight="1"\n        android:background="@android:color/transparent" />'
+)
+
+# Frosted translucent cards over the winter backgrounds.
+main_layout = ROOT / "app/src/main/res/layout/activity_main.xml"
+main_xml = main_layout.read_text(encoding="utf-8")
+main_xml = main_xml.replace(
+    'app:cardCornerRadius="12dp"\n                app:strokeWidth="0dp">',
+    'app:cardCornerRadius="16dp"\n                app:cardBackgroundColor="#DFFFFFFF"\n                app:strokeColor="#99FFFFFF"\n                app:strokeWidth="1dp">'
+)
+main_xml = main_xml.replace(
+    'app:cardCornerRadius="70dp"\n                app:cardElevation="8dp"\n                app:strokeWidth="0dp"',
+    'app:cardCornerRadius="70dp"\n                app:cardElevation="12dp"\n                app:cardBackgroundColor="#5976DF"\n                app:strokeColor="#99FFFFFF"\n                app:strokeWidth="2dp"'
+)
+main_layout.write_text(main_xml, encoding="utf-8")
+
+# Apply a coherent icy blue / violet palette to both light and dark resource
+# variants; the original preference and service behavior remains untouched.
+themes = ROOT / "app/src/main/res/values/themes.xml"
+theme_xml = themes.read_text(encoding="utf-8")
+theme_xml = theme_xml.replace("#5976DF", "#526FD4").replace("#3C52A3", "#344C9C")
+themes.write_text(theme_xml, encoding="utf-8")
+night_themes = ROOT / "app/src/main/res/values-night/themes.xml"
+if night_themes.is_file():
+    night_xml = night_themes.read_text(encoding="utf-8")
+    night_xml = night_xml.replace("#5976DF", "#718BEA").replace("#3C52A3", "#4059AD")
+    night_themes.write_text(night_xml, encoding="utf-8")
+
+# Open the existing Telegram community deep link inside the installed Telegram
+# app. If Telegram is absent, fall back to the normal HTTPS link.
+settings_fragment = "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt"
+fragment_path = ROOT / settings_fragment
+fragment = fragment_path.read_text(encoding="utf-8")
+needle = '''        findPreferenceNotNull<Preference>("donate")
+            .setOnPreferenceClickListener {
+                showDonateDialog()
+                true
+            }
+'''
+addition = needle + '''
+        findPreferenceNotNull<Preference>("telegram_group")
+            .setOnPreferenceClickListener {
+                openTelegramCommunity()
+                true
+            }
+'''
+if fragment.count(needle) != 1:
+    raise SystemExit("Could not uniquely locate Telegram preference hook.")
+fragment = fragment.replace(needle, addition, 1)
+open_url_needle = '''    private fun openUrl(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+        startActivity(intent)
+    }
+'''
+open_url_replacement = '''    private fun openTelegramCommunity() {
+        val telegramUri = "tg://resolve?domain=byebyedpi_group".toUri()
+        val packages = listOf("org.telegram.messenger", "org.thunderdog.challegram")
+        for (packageName in packages) {
+            val intent = Intent(Intent.ACTION_VIEW, telegramUri).setPackage(packageName)
+            if (intent.resolveActivity(requireContext().packageManager) != null) {
+                startActivity(intent)
+                return
+            }
+        }
+        openUrl("https://t.me/byebyedpi_group")
+    }
+
+''' + open_url_needle
+if fragment.count(open_url_needle) != 1:
+    raise SystemExit("Could not uniquely locate URL helper for Telegram deep link.")
+fragment = fragment.replace(open_url_needle, open_url_replacement, 1)
+fragment_path.write_text(fragment, encoding="utf-8")
+
+print("- VERZU winter blue/violet visual theme")
+print("- distinct home and settings backgrounds with frosted cards")
+print("- Telegram community opens in the installed Telegram app when available")
