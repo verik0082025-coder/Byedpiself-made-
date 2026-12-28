@@ -1,4 +1,4 @@
-name: Build VERZU YouTube APK
+name: Build VERZU DPI APK
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verzu-youtube-final
+  group: verzu-dpi-final
   cancel-in-progress: true
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
           git -C upstream checkout "$UPSTREAM_COMMIT"
           git -C upstream submodule update --init --recursive
 
-      - name: Apply VERZU YouTube-only patches
+      - name: Apply VERZU DPI patches
         run: python3 scripts/patch_upstream.py upstream
 
       - name: Build installable debug APKs
@@ -58,7 +58,7 @@ jobs:
       - name: Upload APK files
         uses: actions/upload-artifact@v4
         with:
-          name: VERZU-YouTube-APK
+          name: VERZU-DPI-APK
           path: upstream/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
