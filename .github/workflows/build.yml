@@ -1,4 +1,4 @@
-name: Build VERZU DPI APK
+name: Build VERZU DPI with Telegram
 
 on:
   push:
@@ -15,41 +15,40 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout VERZU project
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Configure preinstalled Android SDK
+      - name: Configure Android SDK
         run: |
           echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
 
-      - name: Install Android build tools
+      - name: Install Android SDK, CMake and NDK
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
-      - name: Fetch pinned ByeByeDPI source and native submodules
+      - name: Fetch pinned ByeByeDPI × TG source
         env:
-          UPSTREAM_COMMIT: 0815998d9ed00b9a4e44fde3642a7110b166d8fe
+          UPSTREAM_COMMIT: 72a3f2e074e37c751e93f3a778308b4e7564006e
         run: |
-          git clone https://github.com/romanvht/ByeByeDPI.git upstream
+          git clone https://github.com/EwenLoy/ByeByeDPI-x-tg.git upstream
           git -C upstream checkout "$UPSTREAM_COMMIT"
-          git -C upstream submodule update --init --recursive
 
-      - name: Apply VERZU DPI patches
-        run: python3 scripts/patch_upstream.py upstream
+      - name: Apply VERZU branding
+        run: python3 scripts/patch_ewenloy.py upstream
 
-      - name: Build installable debug APKs
+      - name: Build Android APKs
         working-directory: upstream
         run: |
           chmod +x gradlew
@@ -58,7 +57,7 @@ jobs:
       - name: Upload APK files
         uses: actions/upload-artifact@v4
         with:
-          name: VERZU-DPI-APK
+          name: VERZU-DPI-Telegram-APK
           path: upstream/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
