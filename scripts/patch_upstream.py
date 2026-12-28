@@ -45,9 +45,11 @@ for old, new in (
     strings = strings.replace(old, new, 1)
 strings_path.write_text(strings, encoding="utf-8")
 
-# Enforce YouTube-only routing in the VPN configuration.
+# Route only YouTube and, when selected, Telegram through the VPN.
 replace_once(
     "app/src/main/java/io/github/romanvht/byedpi/services/NativeEngine.kt",
+    '                appListType = preferences.getStringNotNull("applist_type", "disable"),\n'
+    '                apps = preferences.getSelectedApps(),',
     '                appListType = "whitelist",\n'
     '                apps = buildList {\n'
     '                    add("com.google.android.youtube")\n'
@@ -58,11 +60,9 @@ replace_once(
     '                        add("org.thunderdog.challegram")\n'
     '                    }\n'
     '                },',
-    '                appListType = "whitelist",\n'
-    '                apps = listOf("com.google.android.youtube", "com.android.youtube.premium"),',
 )
 
-# Fail closed: never let an absent YouTube package turn an empty allowlist into a full-device VPN.
+# Fail closed: never let an empty app allowlist turn into a full-device VPN.
 replace_once(
     "app/src/main/java/io/github/romanvht/byedpi/services/ByeDpiVpnService.kt",
     '            "whitelist" -> {\n'
@@ -92,7 +92,7 @@ replace_once(
     '            }',
 )
 
-# Test strategies against YouTube domains only, not the general-purpose domain list.
+# Test candidate strategies against YouTube and Telegram host lists.
 replace_once(
     "app/src/main/java/io/github/romanvht/byedpi/services/TestService.kt",
     '        DomainListUtils.syncLists(this)\n'
@@ -164,7 +164,7 @@ replacement = """    private fun start() {
             lifecycleScope.launch {
                 TestService.awaitStopped()
                 if (preferences.getBoolean("verzu_auto_test_done", false)) {
-                    Toast.makeText(this@MainActivity, "Лучшая стратегия YouTube сохранена", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Лучшая стратегия для выбранных приложений сохранена", Toast.LENGTH_SHORT).show()
                     startConnection()
                 } else {
                     Toast.makeText(this@MainActivity, "Рабочая стратегия не найдена. Повторите подбор.", Toast.LENGTH_LONG).show()
