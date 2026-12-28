@@ -151,6 +151,12 @@ replacement = """    private fun start() {
         }
 
         val preferences = getPreferences()
+        if (preferences.getString("verzu_profile_version", null) != "telegram-v1") {
+            preferences.edit(commit = true) {
+                putString("verzu_profile_version", "telegram-v1")
+                putBoolean("verzu_auto_test_done", false)
+            }
+        }
         val networkKey = currentNetworkKey()
         if (preferences.getString("verzu_network_key", null) != networkKey) {
             preferences.edit(commit = true) {
