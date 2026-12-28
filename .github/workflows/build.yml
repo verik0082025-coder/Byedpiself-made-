@@ -42,8 +42,9 @@ jobs:
         env:
           UPSTREAM_COMMIT: 72a3f2e074e37c751e93f3a778308b4e7564006e
         run: |
-          git clone https://github.com/EwenLoy/ByeByeDPI-x-tg.git upstream
+          git clone --recurse-submodules https://github.com/EwenLoy/ByeByeDPI-x-tg.git upstream
           git -C upstream checkout "$UPSTREAM_COMMIT"
+          git -C upstream submodule update --init --recursive
 
       - name: Apply VERZU branding
         run: python3 scripts/patch_ewenloy.py upstream
