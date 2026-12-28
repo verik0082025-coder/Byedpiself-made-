@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch the pinned upstream ByeByeDPI source for a YouTube-only VERZU build."""
+"""Patch the pinned upstream ByeByeDPI source for VERZU YouTube + Telegram support."""
 
 from pathlib import Path
 import re
@@ -34,11 +34,11 @@ replace_once(
 strings_path = ROOT / "app/src/main/res/values/strings.xml"
 strings = strings_path.read_text(encoding="utf-8")
 for old, new in (
-    ('<string name="app_name">ByeByeDPI</string>', '<string name="app_name">VERZU YouTube</string>'),
-    ('<string name="notification_title">ByeByeDPI</string>', '<string name="notification_title">VERZU YouTube</string>'),
-    ('<string name="version">ByeByeDPI</string>', '<string name="version">VERZU YouTube</string>'),
-    ('<string name="title_test">Подбор стратегий</string>', '<string name="title_test">Автоподбор YouTube</string>'),
-    ('<string name="main_btn_test">Подбор</string>', '<string name="main_btn_test">Подбор YouTube</string>'),
+    ('<string name="app_name">ByeByeDPI</string>', '<string name="app_name">VERZU DPI</string>'),
+    ('<string name="notification_title">ByeByeDPI</string>', '<string name="notification_title">VERZU DPI</string>'),
+    ('<string name="version">ByeByeDPI</string>', '<string name="version">VERZU DPI</string>'),
+    ('<string name="title_test">Подбор стратегий</string>', '<string name="title_test">Автоподбор YouTube + Telegram</string>'),
+    ('<string name="main_btn_test">Подбор</string>', '<string name="main_btn_test">Подбор DPI</string>'),
 ):
     if strings.count(old) != 1:
         raise SystemExit(f"Expected one string resource: {old}")
@@ -48,8 +48,16 @@ strings_path.write_text(strings, encoding="utf-8")
 # Enforce YouTube-only routing in the VPN configuration.
 replace_once(
     "app/src/main/java/io/github/romanvht/byedpi/services/NativeEngine.kt",
-    '                appListType = preferences.getStringNotNull("applist_type", "disable"),\n'
-    '                apps = preferences.getSelectedApps(),',
+    '                appListType = "whitelist",\n'
+    '                apps = buildList {\n'
+    '                    add("com.google.android.youtube")\n'
+    '                    add("com.android.youtube.premium")\n'
+    '                    if (preferences.getBoolean("verzu_telegram_enabled", true)) {\n'
+    '                        add("org.telegram.messenger")\n'
+    '                        add("org.telegram.messenger.beta")\n'
+    '                        add("org.thunderdog.challegram")\n'
+    '                    }\n'
+    '                },',
     '                appListType = "whitelist",\n'
     '                apps = listOf("com.google.android.youtube", "com.android.youtube.premium"),',
 )
@@ -78,7 +86,7 @@ replace_once(
     '                }\n'
     '                if (allowedCount == 0) {\n'
     '                    throw IllegalStateException(\n'
-    '                        "No supported YouTube package is installed; refusing to route all apps through the VPN"\n'
+    '                        "No supported YouTube or Telegram package is installed; refusing to route all apps through the VPN"\n'
     '                    )\n'
     '                }\n'
     '            }',
@@ -92,7 +100,13 @@ replace_once(
     '        val youtubeSites = assets.open("proxytest_youtube.sites").bufferedReader().use { reader ->\n'
     '            reader.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }\n'
     '        }\n'
-    '        return TestSettings(youtubeSites, commands, host, port,',
+    '        val telegramSites = if (prefs.getBoolean("verzu_telegram_enabled", true)) {\n'
+    '            assets.open("proxytest_telegram.sites").bufferedReader().use { reader ->\n'
+    '                reader.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }\n'
+    '            }\n'
+    '        } else emptyList()\n'
+    '        val verzuSites = (youtubeSites + telegramSites).distinct()\n'
+    '        return TestSettings(verzuSites, commands, host, port,',
 )
 
 # After the scan, save the highest-ranked successful YouTube strategy automatically.
@@ -144,7 +158,8 @@ replacement = """    private fun start() {
         }
 
         if (!preferences.getBoolean("verzu_auto_test_done", false)) {
-            Toast.makeText(this, "Подбираем лучшую стратегию для YouTube…", Toast.LENGTH_LONG).show()
+            val targets = if (preferences.getBoolean("verzu_telegram_enabled", true)) "YouTube + Telegram" else "YouTube"
+            Toast.makeText(this, "Подбираем лучшую стратегию для $targets…", Toast.LENGTH_LONG).show()
             TestService.start(this)
             lifecycleScope.launch {
                 TestService.awaitStopped()
@@ -222,10 +237,73 @@ replace_once(
     }""",
 )
 
+
+
+# Expose Telegram as an optional VPN-routed app. It defaults on for fresh installs.
+replace_once(
+    "app/src/main/res/xml/main_settings.xml",
+    '    <androidx.preference.PreferenceCategory\n        android:title="@string/automation">',
+    '    <androidx.preference.PreferenceCategory\n'
+    '        android:title="@string/verzu_apps_category">\n'
+    '\n'
+    '        <SwitchPreference\n'
+    '            android:key="verzu_telegram_enabled"\n'
+    '            android:icon="@drawable/ic_telegram"\n'
+    '            android:title="@string/verzu_telegram_title"\n'
+    '            android:summary="@string/verzu_telegram_summary"\n'
+    '            android:defaultValue="true" />\n'
+    '\n'
+    '    </androidx.preference.PreferenceCategory>\n'
+    '\n'
+    '    <androidx.preference.PreferenceCategory\n'
+    '        android:title="@string/automation">',
+)
+
+# Add labels for the Telegram toggle.
+telegram_strings = strings_path.read_text(encoding="utf-8")
+if "verzu_telegram_title" in telegram_strings:
+    raise SystemExit("Telegram strings already exist; refusing duplicate resource names.")
+telegram_strings = telegram_strings.replace(
+    "</resources>",
+    '    <string name="verzu_apps_category">Приложения в обходе DPI</string>\n'
+    '    <string name="verzu_telegram_title">Поддержка Telegram</string>\n'
+    '    <string name="verzu_telegram_summary">Направлять Telegram через локальный обход DPI вместе с YouTube</string>\n'
+    "</resources>",
+)
+strings_path.write_text(telegram_strings, encoding="utf-8")
+
+# A changed Telegram selection invalidates the combined strategy result.
+replace_once(
+    "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt",
+    '    private val preferenceListener =\n'
+    '        SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->\n'
+    '            updatePreferences()\n'
+    '        }',
+    '    private val preferenceListener =\n'
+    '        SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->\n'
+    '            if (key == "verzu_telegram_enabled") {\n'
+    '                preferences.edit { putBoolean("verzu_auto_test_done", false) }\n'
+    '            }\n'
+    '            updatePreferences()\n'
+    '        }',
+)
+replace_once(
+    "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt",
+    '        val storageAccess = findPreferenceNotNull<Preference>("storage_access")\n',
+    '        val storageAccess = findPreferenceNotNull<Preference>("storage_access")\n'
+    '        val telegramSupport = findPreferenceNotNull<SwitchPreference>("verzu_telegram_enabled")\n',
+)
+replace_once(
+    "app/src/main/java/io/github/romanvht/byedpi/fragments/MainSettingsFragment.kt",
+    '        privateDns.isVisible = mode == Mode.VPN && privateDnsState is PrivateDnsState.Configured\n',
+    '        privateDns.isVisible = mode == Mode.VPN && privateDnsState is PrivateDnsState.Configured\n'
+    '        telegramSupport.isVisible = mode == Mode.VPN\n',
+)
+
 print("VERZU patches applied:")
-print("- YouTube package allowlist only")
-print("- fail-closed behavior if YouTube is missing")
-print("- YouTube-only strategy test set")
+print("- YouTube + optional Telegram package allowlist")
+print("- fail-closed behavior if no supported app is installed")
+print("- combined YouTube / Telegram strategy test set")
 print("- automatic best-strategy save")
 print("- automatic scan on first connect / network-type change")
 print("- VERZU branding and package ID")
@@ -383,4 +461,5 @@ fragment_path.write_text(fragment, encoding="utf-8")
 
 print("- VERZU winter blue/violet visual theme")
 print("- distinct home and settings backgrounds with frosted cards")
+print("- Telegram DPI toggle and per-app VPN routing")
 print("- Telegram community opens in the installed Telegram app when available")
