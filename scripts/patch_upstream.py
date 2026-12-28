@@ -101,9 +101,11 @@ replace_once(
     '            reader.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }\n'
     '        }\n'
     '        val telegramSites = if (prefs.getBoolean("verzu_telegram_enabled", true)) {\n'
-    '            assets.open("proxytest_telegram.sites").bufferedReader().use { reader ->\n'
-    '                reader.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }\n'
+    '            val coreTelegramHosts = setOf("telegram.org", "api.telegram.org", "web.telegram.org", "webk.telegram.org", "telegram.me", "telegram.dog", "telesco.pe", "cdn.telegram.org")\n'
+    '            val listedHosts = assets.open("proxytest_telegram.sites").bufferedReader().use { reader ->\n'
+    '                reader.readLines().map { it.trim() }.filter { it in coreTelegramHosts }\n'
     '            }\n'
+    '            listedHosts + "t.me"\n'
     '        } else emptyList()\n'
     '        val verzuSites = (youtubeSites + telegramSites).distinct()\n'
     '        return TestSettings(verzuSites, commands, host, port,',
